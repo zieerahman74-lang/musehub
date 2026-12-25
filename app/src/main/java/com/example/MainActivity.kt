@@ -129,15 +129,16 @@ private fun MuseHubAppRoot() {
     }
 
     val user = currentUser
-    if (user == null) {
-        AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
-    } else {
-        key(user.uid) {
-            MuseHubWorkspace(
-                currentUserId = user.uid,
-                userEmail = user.email.orEmpty()
-            )
-        }
+    val effectiveUid = user?.uid ?: "local-muse-user"
+    val effectiveEmail = user?.email.orEmpty().ifBlank { "Mode Lokal (Tanpa Google)" }
+    val isLocalOnly = user == null
+
+    key(effectiveUid) {
+        MuseHubWorkspace(
+            currentUserId = effectiveUid,
+            userEmail = effectiveEmail,
+            localOnly = isLocalOnly
+        )
     }
 }
 
@@ -158,7 +159,8 @@ private val NAV_DESTINATIONS = listOf(
 @Composable
 private fun MuseHubWorkspace(
     currentUserId: String,
-    userEmail: String
+    userEmail: String,
+    localOnly: Boolean = false
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -174,7 +176,7 @@ private fun MuseHubWorkspace(
                 val databaseId = app.getString(R.string.firestore_database_id)
                 val db = FirebaseFirestore.getInstance(databaseId)
                 MuseHubViewModel(
-                    repository = MuseRepository(db),
+                    repository = MuseRepository(db, localOnly = localOnly),
                     aiService = MuseAiService(),
                     currentUserId = currentUserId
                 )

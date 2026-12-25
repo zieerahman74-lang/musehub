@@ -13,6 +13,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -21,9 +22,30 @@ import kotlinx.coroutines.tasks.await
 
 class MuseRepository(
     private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth = Firebase.auth
+    private val auth: FirebaseAuth = Firebase.auth,
+    private val localOnly: Boolean = false
 ) {
+    private val localAccounts = MutableStateFlow(
+        listOf(
+            MuseAccount(
+                id = "muse-local-1",
+                displayName = "Akun Muse 1",
+                handle = "@muse1",
+                role = "Asisten Utama",
+                avatarAccent = AvatarAccent.CYAN.name,
+                status = MuseStatus.ONLINE.name,
+                sessionActive = true,
+                loginUrl = "https://muse.ai"
+            )
+        )
+    )
+    private val localNodes = MutableStateFlow<List<ProxyNode>>(emptyList())
+    private val localMessages = MutableStateFlow<List<AgentMessage>>(emptyList())
+    private val localChannels = MutableStateFlow<List<ChannelConfig>>(emptyList())
+    private val localBriefs = MutableStateFlow<List<BriefLog>>(emptyList())
+
     private fun requireUserId(): String {
+        if (localOnly) return "local-muse-user"
         val uid = auth.currentUser?.uid
         if (uid.isNullOrBlank()) {
             throw IllegalStateException("Silakan masuk dengan akun Google terlebih dahulu.")
@@ -67,31 +89,53 @@ class MuseRepository(
     }
 
     fun observeAccounts(userId: String): Flow<List<MuseAccount>> =
-        observeSubcollection(userId, "muse_accounts", MuseAccount::class.java) { list ->
+        if (localOnly) localAccounts
+        else observeSubcollection(userId, "muse_accounts", MuseAccount::class.java) { list ->
             list.sortedBy { it.createdAt ?: Timestamp(0, 0) }
         }
 
     fun observeProxyNodes(userId: String): Flow<List<ProxyNode>> =
-        observeSubcollection(userId, "proxy_nodes", ProxyNode::class.java) { list ->
+        if (localOnly) localNodes
+        else observeSubcollection(userId, "proxy_nodes", ProxyNode::class.java) { list ->
             list.sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
         }
 
     fun observeAgentMessages(userId: String): Flow<List<AgentMessage>> =
-        observeSubcollection(userId, "agent_messages", AgentMessage::class.java) { list ->
+        if (localOnly) localMessages
+        else observeSubcollection(userId, "agent_messages", AgentMessage::class.java) { list ->
             list.sortedBy { it.createdAt ?: Timestamp(0, 0) }
         }
 
     fun observeChannelConfigs(userId: String): Flow<List<ChannelConfig>> =
-        observeSubcollection(userId, "channel_configs", ChannelConfig::class.java) { list ->
+        if (localOnly) localChannels
+        else observeSubcollection(userId, "channel_configs", ChannelConfig::class.java) { list ->
             list.sortedBy { it.channelType }
         }
 
     fun observeBriefLogs(userId: String): Flow<List<BriefLog>> =
-        observeSubcollection(userId, "brief_logs", BriefLog::class.java) { list ->
+        if (localOnly) localBriefs
+        else observeSubcollection(userId, "brief_logs", BriefLog::class.java) { list ->
             list.sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
         }
 
     suspend fun saveAccount(account: MuseAccount): Result<String> {
+        if (localOnly) {
+            val cleanName = account.displayName.trim().take(80).ifBlank { "Akun Muse" }
+            val newId = account.id.ifBlank { "muse-${System.currentTimeMillis()}" }
+            val saved = account.copy(
+                id = newId,
+                displayName = cleanName,
+                handle = account.handle.trim().ifBlank { "@muse" },
+                role = account.role.trim().ifBlank { "Strategist" },
+                loginUrl = account.loginUrl.trim().ifBlank { "https://muse.ai" }
+            )
+            localAccounts.value = if (localAccounts.value.any { it.id == newId }) {
+                localAccounts.value.map { if (it.id == newId) saved else it }
+            } else {
+                localAccounts.value + saved
+            }
+            return Result.success(newId)
+        }
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/muse_accounts"
         return try {
             val uid = requireUserId()
@@ -167,6 +211,12 @@ class MuseRepository(
         routingMode: RoutingMode,
         proxyNodeId: String? = null
     ): Result<Unit> {
+        if (localOnly) {
+            localAccounts.value = localAccounts.value.map {
+                if (it.id == accountId) it.copy(routingMode = routingMode.name, proxyNodeId = proxyNodeId ?: it.proxyNodeId) else it
+            }
+            return Result.success(Unit)
+        }
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/muse_accounts/$accountId"
         return try {
             val uid = requireUserId()
@@ -196,6 +246,12 @@ class MuseRepository(
         status: MuseStatus = if (sessionActive) MuseStatus.ONLINE else MuseStatus.IDLE,
         accountIdentifier: String? = null
     ): Result<Unit> {
+        if (localOnly) {
+            localAccounts.value = localAccounts.value.map {
+                if (it.id == accountId) it.copy(sessionActive = sessionActive, status = status.name, accountIdentifier = accountIdentifier ?: it.accountIdentifier) else it
+            }
+            return Result.success(Unit)
+        }
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/muse_accounts/$accountId"
         return try {
             val uid = requireUserId()
@@ -229,6 +285,12 @@ class MuseRepository(
         latencyMs: Long,
         proxyNodeId: String? = null
     ): Result<Unit> {
+        if (localOnly) {
+            localAccounts.value = localAccounts.value.map {
+                if (it.id == accountId) it.copy(status = status.name, lastLatencyMs = latencyMs, proxyNodeId = proxyNodeId ?: it.proxyNodeId) else it
+            }
+            return Result.success(Unit)
+        }
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/muse_accounts/$accountId"
         return try {
             val uid = requireUserId()
@@ -254,6 +316,10 @@ class MuseRepository(
     }
 
     suspend fun deleteAccount(accountId: String): Result<Unit> {
+        if (localOnly) {
+            localAccounts.value = localAccounts.value.filterNot { it.id == accountId }
+            return Result.success(Unit)
+        }
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/muse_accounts/$accountId"
         return try {
             val uid = requireUserId()
@@ -270,6 +336,16 @@ class MuseRepository(
     }
 
     suspend fun saveProxyNode(node: ProxyNode): Result<String> {
+        if (localOnly) {
+            val newId = node.id.ifBlank { "node-${System.currentTimeMillis()}" }
+            val saved = node.copy(id = newId)
+            localNodes.value = if (localNodes.value.any { it.id == newId }) {
+                localNodes.value.map { if (it.id == newId) saved else it }
+            } else {
+                listOf(saved) + localNodes.value
+            }
+            return Result.success(newId)
+        }
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/proxy_nodes"
         return try {
             val uid = requireUserId()
@@ -337,6 +413,10 @@ class MuseRepository(
         status: ProxyReachability,
         latencyMs: Long
     ): Result<Unit> {
+        if (localOnly) {
+            localNodes.value = localNodes.value.map { if (it.id == nodeId) it.copy(lastStatus = status.name, lastLatencyMs = latencyMs) else it }
+            return Result.success(Unit)
+        }
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/proxy_nodes/$nodeId"
         return try {
             val uid = requireUserId()
@@ -360,6 +440,10 @@ class MuseRepository(
     }
 
     suspend fun deleteProxyNode(nodeId: String): Result<Unit> {
+        if (localOnly) {
+            localNodes.value = localNodes.value.filterNot { it.id == nodeId }
+            return Result.success(Unit)
+        }
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/proxy_nodes/$nodeId"
         return try {
             val uid = requireUserId()
@@ -386,6 +470,11 @@ class MuseRepository(
         messageType: String,
         proxyLabel: String
     ): Result<String> {
+        if (localOnly) {
+            val id = "msg-${System.currentTimeMillis()}"
+            localMessages.value = localMessages.value + AgentMessage(id = id, senderAccountId = senderAccountId, senderName = senderName, senderRole = senderRole, receiverAccountId = receiverAccountId, receiverName = receiverName, channelTopic = channelTopic, content = content, messageType = messageType, proxyLabel = proxyLabel)
+            return Result.success(id)
+        }
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/agent_messages"
         return try {
             val uid = requireUserId()
@@ -421,6 +510,10 @@ class MuseRepository(
     }
 
     suspend fun clearAgentMessages(messageIds: List<String>): Result<Unit> {
+        if (localOnly) {
+            localMessages.value = emptyList()
+            return Result.success(Unit)
+        }
         val uid = try {
             requireUserId()
         } catch (e: Exception) {
@@ -444,6 +537,10 @@ class MuseRepository(
     }
 
     suspend fun saveChannelConfig(config: ChannelConfig, existsOnServer: Boolean): Result<Unit> {
+        if (localOnly) {
+            localChannels.value = localChannels.value.filterNot { it.channelType == config.channelType } + config
+            return Result.success(Unit)
+        }
         val docId = if (config.channelType.equals("WHATSAPP", ignoreCase = true)) "whatsapp" else "telegram"
         val channelType = docId.uppercase()
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/channel_configs/$docId"
@@ -497,6 +594,11 @@ class MuseRepository(
         deliveryStatus: DeliveryStatus,
         statusNote: String
     ): Result<String> {
+        if (localOnly) {
+            val id = "brief-${System.currentTimeMillis()}"
+            localBriefs.value = listOf(BriefLog(id = id, title = title, body = body, channel = channel.name, target = target, sourceAccountName = sourceAccountName, tone = tone, deliveryStatus = deliveryStatus.name, statusNote = statusNote)) + localBriefs.value
+            return Result.success(id)
+        }
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/brief_logs"
         return try {
             val uid = requireUserId()
@@ -528,6 +630,10 @@ class MuseRepository(
     }
 
     suspend fun deleteBriefLog(briefId: String): Result<Unit> {
+        if (localOnly) {
+            localBriefs.value = localBriefs.value.filterNot { it.id == briefId }
+            return Result.success(Unit)
+        }
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/brief_logs/$briefId"
         return try {
             val uid = requireUserId()
