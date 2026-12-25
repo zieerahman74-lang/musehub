@@ -1,0 +1,6 @@
+{
+  "name": "MuseHub",
+  "description": "Pusat orkestrasi multi-akun Muse AI dengan routing proxy SSH/VPN per akun, komunikasi antar-Muse, dan pengiriman brief ke Telegram & WhatsApp.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

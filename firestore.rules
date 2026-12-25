@@ -1,0 +1,182 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all access by default.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidMuseAccount(data) {
+      return data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.handle is string && data.handle.size() >= 1 && data.handle.size() <= 40 &&
+             data.role is string && data.role.size() >= 1 && data.role.size() <= 50 &&
+             data.avatarAccent in ['CYAN', 'VIOLET', 'EMERALD', 'AMBER', 'ROSE', 'SKY'] &&
+             data.systemPrompt is string && data.systemPrompt.size() <= 1200 &&
+             data.accountIdentifier is string && data.accountIdentifier.size() <= 120 &&
+             data.proxyNodeId is string && data.proxyNodeId.size() <= 128 &&
+             data.autoRotateVpn is bool &&
+             (!('routingMode' in data) || data.routingMode in ['PROXY_VPN', 'DIRECT']) &&
+             (!('loginMethod' in data) || data.loginMethod in ['DIRECT_MUSE', 'GOOGLE_SSO', 'SESSION_LINK', 'API_TOKEN', 'OTP_EMAIL']) &&
+             (!('loginUrl' in data) || (data.loginUrl is string && data.loginUrl.size() <= 500)) &&
+             (!('sessionActive' in data) || data.sessionActive is bool) &&
+             (!('lastLoginAt' in data) || (data.lastLoginAt is timestamp && data.lastLoginAt <= request.time)) &&
+             data.status in ['ONLINE', 'IDLE', 'CONNECTING', 'ERROR'] &&
+             data.lastLatencyMs is int && data.lastLatencyMs >= 0 && data.lastLatencyMs <= 60000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidProxyNode(data) {
+      return data.label is string && data.label.size() >= 1 && data.label.size() <= 80 &&
+             data.countryCode is string && data.countryCode.size() >= 2 && data.countryCode.size() <= 4 &&
+             data.regionName is string && data.regionName.size() >= 1 && data.regionName.size() <= 60 &&
+             data.protocol in ['SSH_SOCKS5', 'SSH_TLS', 'WIREGUARD', 'HTTP_PROXY'] &&
+             data.host is string && data.host.size() >= 1 && data.host.size() <= 255 &&
+             data.port is int && data.port >= 1 && data.port <= 65535 &&
+             data.username is string && data.username.size() <= 80 &&
+             data.authMode in ['KEY', 'PASSWORD', 'TOKEN'] &&
+             data.enabled is bool &&
+             data.autoFailover is bool &&
+             data.lastStatus in ['REACHABLE', 'UNREACHABLE', 'UNTESTED'] &&
+             data.lastLatencyMs is int && data.lastLatencyMs >= 0 && data.lastLatencyMs <= 60000 &&
+             (!('lastCheckedAt' in data) || (data.lastCheckedAt is timestamp && data.lastCheckedAt <= request.time)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAgentMessage(data) {
+      return data.senderAccountId is string && data.senderAccountId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+             data.senderRole is string && data.senderRole.size() <= 60 &&
+             data.receiverAccountId is string && data.receiverAccountId.size() <= 128 &&
+             data.receiverName is string && data.receiverName.size() >= 1 && data.receiverName.size() <= 80 &&
+             data.channelTopic is string && data.channelTopic.size() >= 1 && data.channelTopic.size() <= 160 &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 4000 &&
+             data.messageType in ['USER_BRIEF', 'AGENT_REPLY', 'HANDOFF'] &&
+             data.proxyLabel is string && data.proxyLabel.size() <= 80 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidChannelConfig(data) {
+      return data.channelType in ['TELEGRAM', 'WHATSAPP'] &&
+             data.enabled is bool &&
+             data.botToken is string && data.botToken.size() <= 256 &&
+             data.chatId is string && data.chatId.size() <= 128 &&
+             data.whatsappPhone is string && data.whatsappPhone.size() <= 32 &&
+             data.webhookUrl is string && data.webhookUrl.size() <= 500 &&
+             data.defaultPrefix is string && data.defaultPrefix.size() <= 160 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBriefLog(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 4000 &&
+             data.channel in ['TELEGRAM', 'WHATSAPP', 'BOTH'] &&
+             data.target is string && data.target.size() <= 200 &&
+             data.sourceAccountName is string && data.sourceAccountName.size() <= 120 &&
+             data.tone is string && data.tone.size() <= 40 &&
+             data.deliveryStatus in ['SENT', 'OPENED_INTENT', 'FAILED', 'DRAFT'] &&
+             data.statusNote is string && data.statusNote.size() <= 500 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow read, write: if false;
+
+      match /muse_accounts/{accountId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(accountId);
+        allow create: if isOwner(userId) && isValidId(accountId) &&
+                         incoming().keys().hasAll(['displayName', 'handle', 'role', 'avatarAccent', 'systemPrompt', 'accountIdentifier', 'proxyNodeId', 'autoRotateVpn', 'status', 'lastLatencyMs', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['displayName', 'handle', 'role', 'avatarAccent', 'systemPrompt', 'accountIdentifier', 'proxyNodeId', 'autoRotateVpn', 'routingMode', 'loginMethod', 'loginUrl', 'sessionActive', 'lastLoginAt', 'status', 'lastLatencyMs', 'createdAt', 'updatedAt']) &&
+                         isValidMuseAccount(incoming());
+        allow update: if isOwner(userId) && isValidId(accountId) &&
+                         isValidMuseAccount(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'handle', 'role', 'avatarAccent', 'systemPrompt', 'accountIdentifier', 'proxyNodeId', 'autoRotateVpn', 'routingMode', 'loginMethod', 'loginUrl', 'sessionActive', 'lastLoginAt', 'status', 'lastLatencyMs', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(accountId);
+      }
+
+      match /proxy_nodes/{nodeId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(nodeId);
+        allow create: if isOwner(userId) && isValidId(nodeId) &&
+                         incoming().keys().hasAll(['label', 'countryCode', 'regionName', 'protocol', 'host', 'port', 'username', 'authMode', 'enabled', 'autoFailover', 'lastStatus', 'lastLatencyMs', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['label', 'countryCode', 'regionName', 'protocol', 'host', 'port', 'username', 'authMode', 'enabled', 'autoFailover', 'lastStatus', 'lastLatencyMs', 'lastCheckedAt', 'createdAt', 'updatedAt']) &&
+                         isValidProxyNode(incoming());
+        allow update: if isOwner(userId) && isValidId(nodeId) &&
+                         isValidProxyNode(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['label', 'countryCode', 'regionName', 'protocol', 'host', 'port', 'username', 'authMode', 'enabled', 'autoFailover', 'lastStatus', 'lastLatencyMs', 'lastCheckedAt', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(nodeId);
+      }
+
+      match /agent_messages/{messageId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(messageId);
+        allow create: if isOwner(userId) && isValidId(messageId) &&
+                         incoming().keys().hasAll(['senderAccountId', 'senderName', 'senderRole', 'receiverAccountId', 'receiverName', 'channelTopic', 'content', 'messageType', 'proxyLabel', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['senderAccountId', 'senderName', 'senderRole', 'receiverAccountId', 'receiverName', 'channelTopic', 'content', 'messageType', 'proxyLabel', 'createdAt', 'updatedAt']) &&
+                         isValidAgentMessage(incoming());
+        allow update: if isOwner(userId) && isValidId(messageId) &&
+                         isValidAgentMessage(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['content', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(messageId);
+      }
+
+      match /channel_configs/{channelId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(channelId);
+        allow create: if isOwner(userId) && channelId in ['telegram', 'whatsapp'] &&
+                         incoming().keys().hasAll(['channelType', 'enabled', 'botToken', 'chatId', 'whatsappPhone', 'webhookUrl', 'defaultPrefix', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['channelType', 'enabled', 'botToken', 'chatId', 'whatsappPhone', 'webhookUrl', 'defaultPrefix', 'createdAt', 'updatedAt']) &&
+                         isValidChannelConfig(incoming());
+        allow update: if isOwner(userId) && channelId in ['telegram', 'whatsapp'] &&
+                         isValidChannelConfig(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().channelType == existing().channelType &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['enabled', 'botToken', 'chatId', 'whatsappPhone', 'webhookUrl', 'defaultPrefix', 'updatedAt']);
+        allow delete: if isOwner(userId) && channelId in ['telegram', 'whatsapp'];
+      }
+
+      match /brief_logs/{briefId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(briefId);
+        allow create: if isOwner(userId) && isValidId(briefId) &&
+                         incoming().keys().hasAll(['title', 'body', 'channel', 'target', 'sourceAccountName', 'tone', 'deliveryStatus', 'statusNote', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['title', 'body', 'channel', 'target', 'sourceAccountName', 'tone', 'deliveryStatus', 'statusNote', 'createdAt', 'updatedAt']) &&
+                         isValidBriefLog(incoming());
+        allow update: if isOwner(userId) && isValidId(briefId) &&
+                         isValidBriefLog(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['deliveryStatus', 'statusNote', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(briefId);
+      }
+    }
+  }
+}

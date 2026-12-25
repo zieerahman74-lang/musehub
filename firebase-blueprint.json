@@ -1,0 +1,154 @@
+{
+  "entities": {
+    "MuseAccount": {
+      "title": "MuseAccount",
+      "description": "Konfigurasi akun Muse AI milik pengguna beserta persona, status, dan tautan proxy SSH/VPN.",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string", "description": "Nama tampilan akun Muse (1..80 karakter)." },
+        "handle": { "type": "string", "description": "Handle unik Muse seperti @muse_alpha (1..40 karakter)." },
+        "role": { "type": "string", "description": "Peran spesialisasi agen Muse (1..50 karakter)." },
+        "avatarAccent": {
+          "type": "string",
+          "enum": ["CYAN", "VIOLET", "EMERALD", "AMBER", "ROSE", "SKY"]
+        },
+        "systemPrompt": { "type": "string", "description": "Instruksi karakter agen Muse untuk orkestrasi AI." },
+        "accountIdentifier": { "type": "string", "description": "Email/catatan workspace akun Muse." },
+        "proxyNodeId": { "type": "string", "description": "ID node proxy SSH/VPN yang ditetapkan ke akun ini." },
+        "autoRotateVpn": { "type": "boolean", "description": "Aktifkan perpindahan node VPN otomatis saat gangguan." },
+        "routingMode": {
+          "type": "string",
+          "enum": ["PROXY_VPN", "DIRECT"],
+          "description": "Opsional: PROXY_VPN (pakai SSH/VPN) atau DIRECT (tanpa VPN)."
+        },
+        "loginMethod": {
+          "type": "string",
+          "enum": ["DIRECT_MUSE", "GOOGLE_SSO", "SESSION_LINK", "API_TOKEN", "OTP_EMAIL"],
+          "description": "Opsional: metode masuk per akun Muse (default DIRECT_MUSE langsung ke Mode Muse AI)."
+        },
+        "loginUrl": { "type": "string", "description": "Opsional: tautan workspace/login untuk buka cepat." },
+        "sessionActive": { "type": "boolean", "description": "Opsional: penanda sesi akun Muse siap digunakan." },
+        "lastLoginAt": { "type": "string", "format": "date-time", "description": "Opsional: waktu aktivasi sesi terakhir (FieldValue.serverTimestamp())." },
+        "status": {
+          "type": "string",
+          "enum": ["ONLINE", "IDLE", "CONNECTING", "ERROR"]
+        },
+        "lastLatencyMs": { "type": "integer", "description": "Latensi terakhir dari uji TCP proxy dalam milidetik." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Wajib FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Wajib FieldValue.serverTimestamp()." }
+      },
+      "required": ["displayName", "handle", "role", "avatarAccent", "systemPrompt", "accountIdentifier", "proxyNodeId", "autoRotateVpn", "status", "lastLatencyMs", "createdAt", "updatedAt"]
+    },
+    "ProxyNode": {
+      "title": "ProxyNode",
+      "description": "Konfigurasi node SSH proxy atau VPN eksternal per akun Muse.",
+      "type": "object",
+      "properties": {
+        "label": { "type": "string" },
+        "countryCode": { "type": "string" },
+        "regionName": { "type": "string" },
+        "protocol": {
+          "type": "string",
+          "enum": ["SSH_SOCKS5", "SSH_TLS", "WIREGUARD", "HTTP_PROXY"]
+        },
+        "host": { "type": "string" },
+        "port": { "type": "integer" },
+        "username": { "type": "string" },
+        "authMode": {
+          "type": "string",
+          "enum": ["KEY", "PASSWORD", "TOKEN"]
+        },
+        "enabled": { "type": "boolean" },
+        "autoFailover": { "type": "boolean" },
+        "lastStatus": {
+          "type": "string",
+          "enum": ["REACHABLE", "UNREACHABLE", "UNTESTED"]
+        },
+        "lastLatencyMs": { "type": "integer" },
+        "lastCheckedAt": { "type": "string", "format": "date-time", "description": "Opsional; wajib FieldValue.serverTimestamp() bila diisi." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Wajib FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Wajib FieldValue.serverTimestamp()." }
+      },
+      "required": ["label", "countryCode", "regionName", "protocol", "host", "port", "username", "authMode", "enabled", "autoFailover", "lastStatus", "lastLatencyMs", "createdAt", "updatedAt"]
+    },
+    "AgentMessage": {
+      "title": "AgentMessage",
+      "description": "Riwayat komunikasi antar-akun Muse di dalam ruang kolaborasi.",
+      "type": "object",
+      "properties": {
+        "senderAccountId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string" },
+        "receiverAccountId": { "type": "string" },
+        "receiverName": { "type": "string" },
+        "channelTopic": { "type": "string" },
+        "content": { "type": "string" },
+        "messageType": {
+          "type": "string",
+          "enum": ["USER_BRIEF", "AGENT_REPLY", "HANDOFF"]
+        },
+        "proxyLabel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Wajib FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Wajib FieldValue.serverTimestamp()." }
+      },
+      "required": ["senderAccountId", "senderName", "senderRole", "receiverAccountId", "receiverName", "channelTopic", "content", "messageType", "proxyLabel", "createdAt", "updatedAt"]
+    },
+    "ChannelConfig": {
+      "title": "ChannelConfig",
+      "description": "Pengaturan bridge pengiriman brief Telegram Bot API dan WhatsApp.",
+      "type": "object",
+      "properties": {
+        "channelType": { "type": "string", "enum": ["TELEGRAM", "WHATSAPP"] },
+        "enabled": { "type": "boolean" },
+        "botToken": { "type": "string" },
+        "chatId": { "type": "string" },
+        "whatsappPhone": { "type": "string" },
+        "webhookUrl": { "type": "string" },
+        "defaultPrefix": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Wajib FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Wajib FieldValue.serverTimestamp()." }
+      },
+      "required": ["channelType", "enabled", "botToken", "chatId", "whatsappPhone", "webhookUrl", "defaultPrefix", "createdAt", "updatedAt"]
+    },
+    "BriefLog": {
+      "title": "BriefLog",
+      "description": "Log brief yang disusun AI dan dikirim atau dibagikan melalui Telegram/WhatsApp.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "channel": { "type": "string", "enum": ["TELEGRAM", "WHATSAPP", "BOTH"] },
+        "target": { "type": "string" },
+        "sourceAccountName": { "type": "string" },
+        "tone": { "type": "string" },
+        "deliveryStatus": { "type": "string", "enum": ["SENT", "OPENED_INTENT", "FAILED", "DRAFT"] },
+        "statusNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Wajib FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Wajib FieldValue.serverTimestamp()." }
+      },
+      "required": ["title", "body", "channel", "target", "sourceAccountName", "tone", "deliveryStatus", "statusNote", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/muse_accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/MuseAccount" },
+      "description": "Koleksi privat akun Muse AI per pengguna."
+    },
+    "/users/{userId}/proxy_nodes/{nodeId}": {
+      "schema": { "$ref": "#/entities/ProxyNode" },
+      "description": "Koleksi privat node SSH/Proxy/VPN eksternal per pengguna."
+    },
+    "/users/{userId}/agent_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/AgentMessage" },
+      "description": "Koleksi privat pesan komunikasi antar-Muse per pengguna."
+    },
+    "/users/{userId}/channel_configs/{channelId}": {
+      "schema": { "$ref": "#/entities/ChannelConfig" },
+      "description": "Konfigurasi privat Telegram dan WhatsApp per pengguna."
+    },
+    "/users/{userId}/brief_logs/{briefId}": {
+      "schema": { "$ref": "#/entities/BriefLog" },
+      "description": "Log privat brief yang dikirim ke Telegram/WhatsApp per pengguna."
+    }
+  }
+}
