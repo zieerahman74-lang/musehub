@@ -246,7 +246,6 @@ fun AccountsScreen(
                         modifier = Modifier.testTag("seed_preset_muse_button")
                     ) {
                         Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-          nded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Template Tim")
                     }
@@ -1205,12 +1204,6 @@ private fun AccountEditorSheet(
                     modifier = Modifier.testTag("save_account_button")
                 ) {
                     Text(if (initial == null) "Simpan Akun" else "Perbarui", fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-    }
-}
- "Simpan Akun" else "Perbarui", fontWeight = FontWeight.Bold)
                 }
             }
         }
